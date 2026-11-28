@@ -181,7 +181,7 @@ impl CodebaseMemoryClient {
                 "jsonrpc": "2.0",
                 "id": id,
                 "method": "tools/call",
-                "params": {"name": name, "arguments": arguments}
+                "params": {"name": name, "arguments": with_json_format(name, arguments)}
             }))
             .is_err()
         {
@@ -316,6 +316,32 @@ impl CodebaseMemoryClient {
 
 fn canonical_or_original(path: &Path) -> std::path::PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Herramientas de lectura que Rationale consulta y que, desde Codebase
+/// Memory 0.11, responden por defecto en un texto compacto («tree»): solo
+/// devuelven JSON si se pide `format: "json"`, y `extract_tool_json` necesita
+/// JSON. `index_repository` no acepta `format` y sigue respondiendo en JSON.
+const JSON_FORMAT_TOOLS: &[&str] = &[
+    "list_projects",
+    "index_status",
+    "query_graph",
+    "get_code_snippet",
+    "get_architecture",
+    "detect_changes",
+];
+
+/// Agrega `format: "json"` a las herramientas de `JSON_FORMAT_TOOLS` sin pisar
+/// un `format` explícito. Las demás llamadas salen intactas.
+fn with_json_format(name: &str, mut arguments: Value) -> Value {
+    if JSON_FORMAT_TOOLS.contains(&name) {
+        if let Some(object) = arguments.as_object_mut() {
+            object
+                .entry("format")
+                .or_insert_with(|| Value::String("json".to_owned()));
+        }
+    }
+    arguments
 }
 
 /// La ruta del repo tal como la recibe el proveedor: absoluta y canónica. Una
@@ -1631,6 +1657,24 @@ id="$(message_id "$(read_message)")"; not_found "$id"
         let ready =
             json!({"result": {"content": [{"type": "text", "text": "{\"status\":\"ready\"}"}]}});
         assert!(!CodebaseMemoryClient::is_missing_project_response(&ready));
+    }
+
+    #[test]
+    fn read_tools_ask_for_json_since_cbm_0_11() {
+        for name in JSON_FORMAT_TOOLS {
+            let arguments = with_json_format(name, json!({"project": "p"}));
+            assert_eq!(arguments["format"], "json", "{name} debe pedir JSON");
+            assert_eq!(arguments["project"], "p", "{name} conserva sus argumentos");
+        }
+        let explicit = with_json_format("query_graph", json!({"format": "tree"}));
+        assert_eq!(explicit["format"], "tree", "nunca pisa un format explícito");
+        let index = with_json_format("index_repository", json!({"repo_path": "/r"}));
+        assert_eq!(
+            index,
+            json!({"repo_path": "/r"}),
+            "index_repository no acepta format"
+        );
+        assert_eq!(with_json_format("list_projects", json!(null)), json!(null));
     }
 
     #[test]

@@ -3,6 +3,16 @@
 Notable changes are recorded here by release. The technical detail of each
 change lives in the linked commits, ADRs, and work items.
 
+## Unreleased
+
+**Codebase Memory 0.11 and later work again as the structural provider.**
+Since 0.11, Codebase Memory's read tools answer in a compact text format
+(`tree`) unless they are asked for JSON, so Rationale could not read
+`list_projects`, `index_status`, `query_graph`, `get_code_snippet`,
+`get_architecture`, or `detect_changes`, and reported the provider as
+`degraded` with unknown coverage. Rationale now sends `format: "json"` to those
+tools, never overriding an explicit `format`; `index_repository` is unchanged.
+
 ## v1.2.0-rc.1
 
 **Pre-release.** The installer's `stable` channel and `rationale update`
